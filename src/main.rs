@@ -2,15 +2,16 @@ use serde_derive::Deserialize;
 use serde_derive::Serialize;
 use std::fs::File;
 use std::path::Path;
+use warp::Filter;
 
-#[derive(Default, Debug, Serialize, Deserialize)]
+#[derive(Default, Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Root {
     #[serde(rename = "features")]
     pub features: Vec<Feature>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Feature {
     pub properties: Properties,
@@ -24,25 +25,37 @@ pub struct Properties {
     pub objectid: i64,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, Clone)]
 #[serde(tag = "type")]
 pub enum Geometry {
     Polygon{ coordinates: Vec<Vec<Vec<f64>>> },
     MultiPolygon{ coordinates: Vec<Vec<Vec<Vec<f64>>>> },
 }
 
-fn main() {
-    // let file_path = Path::new("National_Security_UAS_Flight_Restrictions.geojson");
-    let file_path = Path::new("test.geojson");
+#[tokio::main]
+async fn main() {
+    let file_path = Path::new("National_Security_UAS_Flight_Restrictions.geojson");
+    // let file_path = Path::new("test.geojson");
     let file = File::open(file_path).expect("file not found");
     let root: Root = serde_json::from_reader(file).expect("REASON");
 
-    let hit = check_coords(0.5, 0.5, &root);
-    println!("hit expected: {}", hit);
-    let hit2 = check_coords(50.5, 50.5, &root);
-    println!("hit not expected expected: {}", hit2);
+    // let hit = check_coords(0.5, 0.5, &root);
+    // println!("hit expected: {}", hit);
+    // let hit2 = check_coords(50.5, 50.5, &root);
+    // println!("hit not expected expected: {}", hit2);
+    //
+    // println!("Hello, world!");
 
-    println!("Hello, world!");
+
+    let hello = warp::path!("check" / f64 / f64)
+        .map(move |lat, lon| {
+            let rut = root.clone();
+            format!("Hello, {}!", check_coords(lat, lon, &rut))
+        });
+
+    warp::serve(hello)
+        .run(([127, 0, 0, 1], 3030))
+        .await;
 }
 
 fn ray_cast(latitude: f64, longitude: f64, outer_coords: Vec<Vec<Vec<f64>>>) -> bool {
