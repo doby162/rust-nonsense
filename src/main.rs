@@ -1,7 +1,5 @@
-use std::any::Any;
 use serde_derive::Deserialize;
 use serde_derive::Serialize;
-use serde_json::Value;
 use std::fs::File;
 use std::path::Path;
 
@@ -26,27 +24,11 @@ pub struct Properties {
     pub objectid: i64,
 }
 
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Polygon {
-    #[serde(rename = "type")]
-    pub type_field: String, // polygon
-    pub coordinates: Vec<Vec<Vec<Value>>>,
-}
-
-#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MultiPolygon {
-    #[serde(rename = "type")]
-    pub type_field: String, // multiPolygon
-    pub coordinates: Vec<Vec<Vec<Vec<Value>>>>,
-}
-
 #[derive(Debug, Deserialize, Serialize)]
-#[serde(untagged)]
+#[serde(tag = "type")]
 pub enum Geometry {
-    A(Polygon),
-    B(MultiPolygon),
+    Polygon{ coordinates: Vec<Vec<Vec<f64>>> },
+    MultiPolygon{ coordinates: Vec<Vec<Vec<Vec<f64>>>> },
 }
 
 fn main() {
@@ -63,31 +45,44 @@ fn main() {
     println!("Hello, world!");
 }
 
-fn ray_cast(latitude: f64, longitude: f64, outer_coords: Vec<Vec<Vec<Value>>>) -> bool {
+fn ray_cast(latitude: f64, longitude: f64, outer_coords: Vec<Vec<Vec<f64>>>) -> bool {
     let coords = &outer_coords[0];
-    // println!("coords: {:?}", coords);
-    // println!("latitude: {}, longitude: {}, coords: {}", latitude, longitude, coords.len());
+    let lat_index = 0;
+    let lon_index = 1;
+    let n = coords.len();
 
+    if n < 3 {
+        //  a polygon needs 3 vertices
+        return false;
+    }
 
- return false
+    let mut inside = false;
+    let mut p1 = &coords[0];
+
+    for i in 0..n {
+        let p2 = &coords[i%n]; // connect back to the first  point for the last edge
+
+        // Check if the ray from lat/lon intersects the edge (p1, p2)
+        if ((p1[lat_index] <= latitude && latitude < p2[lat_index]) || (p2[lat_index] <= latitude && latitude < p1[lat_index])) &&
+            (longitude < (p2[lon_index]-p1[lon_index])*(latitude-p1[lat_index])/(p2[lat_index]-p1[lat_index])+p1[lon_index]) {
+            inside = !inside;
+        }
+        p1 = p2
+    }
+ inside
 }
 
 fn check_coords(latitude: f64, longitude: f64, root: &Root) -> bool {
     root.features.iter().any(|feature| {
         match &feature.geometry {
-            Geometry::A(polygon) => {
-                println!("polygon");
-                println!("type: {}", polygon.type_field);
-                return ray_cast(latitude, longitude, polygon.coordinates.clone());
+            Geometry::Polygon { coordinates } => {
+                ray_cast(latitude, longitude, coordinates.clone())
             }
-            Geometry::B(multi_polygon) => {
-                println!("multi_polygon");
-                println!("type: {}", multi_polygon.type_field);
-                multi_polygon.coordinates.iter().any(|coords| {
-                    return ray_cast(latitude, longitude, coords.clone());
-                });
+            Geometry::MultiPolygon {  coordinates } => {
+                coordinates.iter().any(|coordinates| {
+                    ray_cast(latitude, longitude, coordinates.clone())
+                })
             }
         }
-        return false
     })
 }
