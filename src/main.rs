@@ -1,3 +1,4 @@
+use std::any::Any;
 use serde_derive::Deserialize;
 use serde_derive::Serialize;
 use serde_json::Value;
@@ -49,13 +50,44 @@ pub enum Geometry {
 }
 
 fn main() {
-    let file_path = Path::new("National_Security_UAS_Flight_Restrictions.geojson");
-    // let file_path = Path::new("test.geojson");
+    // let file_path = Path::new("National_Security_UAS_Flight_Restrictions.geojson");
+    let file_path = Path::new("test.geojson");
     let file = File::open(file_path).expect("file not found");
     let root: Root = serde_json::from_reader(file).expect("REASON");
-    root.features.iter().for_each(|feature| {
-        println!("{}", serde_json::to_string_pretty(&feature).unwrap());
-    });
+
+    let hit = check_coords(0.5, 0.5, &root);
+    println!("hit expected: {}", hit);
+    let hit2 = check_coords(50.5, 50.5, &root);
+    println!("hit not expected expected: {}", hit2);
 
     println!("Hello, world!");
+}
+
+fn ray_cast(latitude: f64, longitude: f64, outer_coords: Vec<Vec<Vec<Value>>>) -> bool {
+    let coords = &outer_coords[0];
+    // println!("coords: {:?}", coords);
+    // println!("latitude: {}, longitude: {}, coords: {}", latitude, longitude, coords.len());
+
+
+ return false
+}
+
+fn check_coords(latitude: f64, longitude: f64, root: &Root) -> bool {
+    root.features.iter().any(|feature| {
+        match &feature.geometry {
+            Geometry::A(polygon) => {
+                println!("polygon");
+                println!("type: {}", polygon.type_field);
+                return ray_cast(latitude, longitude, polygon.coordinates.clone());
+            }
+            Geometry::B(multi_polygon) => {
+                println!("multi_polygon");
+                println!("type: {}", multi_polygon.type_field);
+                multi_polygon.coordinates.iter().any(|coords| {
+                    return ray_cast(latitude, longitude, coords.clone());
+                });
+            }
+        }
+        return false
+    })
 }
